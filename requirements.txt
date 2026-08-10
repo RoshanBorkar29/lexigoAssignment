@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+langgraph
+langchain-core
+langchain-pinecone
+pinecone
+python-dotenv
+pydantic
+groq
+sentence-transformers
