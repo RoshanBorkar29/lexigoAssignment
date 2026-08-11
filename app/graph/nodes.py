@@ -31,23 +31,48 @@ def retrieve_node(state):
     }
 
 def check_evidence_node(state):
-    question=state["question"]
-    documents=state["documents"]
+
+    question = state["question"]
+    documents = state["documents"]
+
     print(
         "[CHECK] Evaluating retrieved evidence..."
     )
-    sufficient=generator.check_evidence(
+
+    result = generator.check_evidence(
         question=question,
         documents=documents,
     )
+
+    sufficient = result["sufficient"]
+
+    relevant_documents = result[
+        "relevant_documents"
+    ]
+
     print(
         f"[CHECK] Evidence sufficient: {sufficient}"
     )
 
+    print(
+        f"[CHECK] Relevant chunks: "
+        f"{len(relevant_documents)}"
+    )
+
+    for document in relevant_documents:
+
+        metadata = document["metadata"]
+
+        print(
+            f"[CHECK] Using: "
+            f"{metadata['source']} "
+            f"({metadata['chunk_id']})"
+        )
+
     return {
         "evidence_sufficient": sufficient,
+        "relevant_documents": relevant_documents,
     }
-
 
 def reformulate_query_node(state):
     question = state["question"]
@@ -107,7 +132,11 @@ Do not answer the question.
 def generate_answer_node(state):
 
     question = state["question"]
-    documents = state["documents"]
+
+    documents = state.get(
+        "relevant_documents",
+        state["documents"],
+    )
 
     print(
         "[GENERATE] Generating grounded answer..."
@@ -139,18 +168,20 @@ def generate_answer_node(state):
 
 
 def generate_refusal_node(state):
+    question = state.get("question", "")
 
-    print(
-        "[REFUSAL] Evidence remained insufficient."
-    )
+    print("[REFUSE] Unable to find sufficient evidence for the answer.")
 
     return {
         "answer": (
-            "I cannot find this information "
-            "in the provided documents."
+            "I could not find sufficient evidence in the provided corpus to answer "
+            f"this question confidently."
         ),
         "citations": [],
-    }   
+        "evidence_sufficient": False,
+        "evidence_reason": f"No sufficient evidence found for: {question}",
+    }
+
 
 def route_after_evidence_check(state):
 

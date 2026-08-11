@@ -55,36 +55,49 @@ CONTENT:
         context = "\n\n".join(context_parts)
 
         prompt = f"""
-You are a document question-answering assistant.
+You are a grounded document question-answering assistant.
 
-Answer the user's question ONLY using the provided
+Answer the user's question using ONLY the provided
 document excerpts.
+
+QUESTION:
+{question}
+
+DOCUMENT EXCERPTS:
+{context}
 
 STRICT RULES:
 
-1. Do not use outside knowledge.
-2. Do not invent facts.
-3. Do not make assumptions that are not supported by
-   the documents.
-4. If the answer cannot be found in the provided
-   documents, say exactly:
+1. Use only information explicitly stated in the
+   provided document excerpts.
 
-"I cannot find this information in the provided documents."
+2. Answer every part of the user's question.
 
-5. Keep the answer concise and factual.
-6. Do not create or invent citation IDs.
-7. The source and chunk IDs provided in the context
-   are the only valid evidence.
+3. Include all directly relevant facts needed to
+   completely answer the question.
 
-DOCUMENT EXCERPTS:
+4. Do not omit an important supporting fact merely
+   to make the answer shorter.
 
-{context}
+5. Do not add outside knowledge or assumptions.
 
-USER QUESTION:
+6. If the documents do not contain enough information
+   to answer the question, say:
+   "I cannot find this information in the provided documents."
 
-{question}
+7. Do not invent names, dates, amounts, penalties,
+   outcomes, or other facts.
 
-ANSWER:
+8. Keep the answer concise, but complete.
+
+9. If the question asks "what happened", include the
+   relevant event or dispute described in the documents.
+
+10. If the question asks multiple things, answer each
+    part explicitly.
+
+Return ONLY the answer. Do not include citations,
+source names, or commentary about the retrieval process.
 """
 
         response = self.client.chat.completions.create(
@@ -108,61 +121,80 @@ ANSWER:
         return response.choices[0].message.content.strip()
 
     def check_evidence(
-        self,
-        question: str,
-        documents: list,
-    ):
-        
-
+    self,
+    question: str,
+    documents: list,
+):
+   
         context_parts = []
 
-        for document in documents:
+        for i, document in enumerate(documents):
 
             metadata = document["metadata"]
 
             context_parts.append(
                 f"""
-SOURCE: {metadata["source"]}
-CHUNK_ID: {metadata["chunk_id"]}
+    DOCUMENT_INDEX: {i}
+    SOURCE: {metadata["source"]}
+    CHUNK_ID: {metadata["chunk_id"]}
 
-CONTENT:
-{metadata["text"]}
-"""
+    CONTENT:
+    {metadata["text"]}
+    """
             )
 
         context = "\n\n".join(context_parts)
 
         prompt = f"""
-You are an evidence evaluator for a document
-question-answering system.
+    You are an evidence evaluator for a document
+    question-answering system.
 
-Determine whether the provided document excerpts
-contain enough information to answer the user's
-question.
+    The system retrieved several candidate document chunks.
 
-QUESTION:
-{question}
+    Your job is to determine:
 
-DOCUMENT EXCERPTS:
-{context}
+    1. Whether the retrieved chunks contain enough
+    information to answer the question.
+    2. Which specific chunks contain evidence relevant
+    to answering the question.
 
-Return ONLY one of these two values:
+    QUESTION:
+    {question}
 
-SUFFICIENT
+    RETRIEVED DOCUMENTS:
 
-or
+    {context}
 
-INSUFFICIENT
+    Rules:
 
-Return SUFFICIENT only when the documents contain
-direct factual evidence needed to answer the question.
+    - Use ONLY the retrieved documents.
+    - Do not use outside knowledge.
+    - A chunk is relevant only if its content directly
+    supports an answer to the question.
+    - Do not select chunks merely because they are from
+    the same document.
+    - If multiple chunks contain different facts needed
+    to answer the question, select all necessary chunks.
+    - If the answer cannot be supported by the retrieved
+    chunks, mark the evidence as insufficient.
 
-Return INSUFFICIENT when:
-- the documents are unrelated,
-- the requested fact is missing,
-- the documents only contain partial information,
-- or the answer would require outside knowledge.
-"""
+    Return ONLY valid JSON in this exact structure:
+
+    {{
+        "sufficient": true,
+        "relevant_indices": [0, 2]
+    }}
+
+    OR:
+
+    {{
+        "sufficient": false,
+        "relevant_indices": []
+    }}
+
+    Do not include markdown.
+    Do not include explanations outside the JSON.
+    """
 
         response = self.client.chat.completions.create(
             model=self.model,
@@ -175,13 +207,54 @@ Return INSUFFICIENT when:
             temperature=0,
         )
 
-        result = (
+        raw_result = (
             response
             .choices[0]
             .message
             .content
             .strip()
-            .upper()
         )
 
-        return result == "SUFFICIENT"
+        import json
+
+        try:
+
+            result = json.loads(raw_result)
+
+        except json.JSONDecodeError:
+
+            return {
+                "sufficient": False,
+                "relevant_indices": [],
+            }
+
+        sufficient = bool(
+            result.get("sufficient", False)
+        )
+
+        relevant_indices = result.get(
+            "relevant_indices",
+            [],
+        )
+
+        relevant_documents = []
+
+        for index in relevant_indices:
+
+            if (
+                isinstance(index, int)
+                and 0 <= index < len(documents)
+            ):
+                relevant_documents.append(
+                    documents[index]
+                )
+
+        # Don't allow "sufficient" without evidence.
+        if sufficient and not relevant_documents:
+
+            sufficient = False
+
+        return {
+            "sufficient": sufficient,
+            "relevant_documents": relevant_documents,
+        }

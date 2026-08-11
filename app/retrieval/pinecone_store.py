@@ -45,7 +45,13 @@ class PineconeStore:
             include_metadata=True,
             namespace=self.namespace,
         )
+    def delete_all(self):
 
+        self.index.delete(
+            delete_all=True,
+            namespace=self.namespace,
+        )
+        
     def get_stats(self):
         return self.index.describe_index_stats(
             namespace=self.namespace

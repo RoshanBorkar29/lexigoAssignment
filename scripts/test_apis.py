@@ -1,5 +1,9 @@
 import os
 
+from scripts._bootstrap import ensure_repo_root_on_path
+
+ensure_repo_root_on_path()
+
 from dotenv import load_dotenv
 from groq import Groq
 from pinecone import Pinecone

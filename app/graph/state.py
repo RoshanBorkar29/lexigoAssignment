@@ -5,6 +5,7 @@ class GraphState(TypedDict, total=False):
     question: str
     search_query: str
     documents: List[Dict[str, Any]]
+    relevant_documents: List[Dict[str, Any]]
     answer: str
     citations: List[Dict[str, Any]]
     evidence_sufficient: bool
