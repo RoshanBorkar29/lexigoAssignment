@@ -60,6 +60,25 @@ uvicorn app.main:app --reload
 ```
 Swagger UI: http://127.0.0.1:8000/docs
 
+# Quickstart (easy steps)
+1. Create & activate virtual env and install:
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+2. Create a local `.env` with `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`, `GROQ_API_KEY`, `LLM_MODEL`.
+3. (Optional) Create the Pinecone index if you haven't: `python scripts/setup_pinecone.py`
+4. Ingest the corpus:
+```bash
+python scripts/test_chunking.py
+```
+5. Start the API:
+```bash
+uvicorn app.main:app --reload
+```
+6. Query via curl or open `http://127.0.0.1:8000/docs` and use the `/ask` endpoint.
+
 # 9. Ask Example
 curl example:
 ```bash
@@ -130,8 +149,12 @@ The video should demonstrate:
 - [x] Grounded answer + citations
 - [x] FastAPI POST /ask
 - [x] Out-of-corpus refusal
-- [ ] .env.example
 - [x] Evaluation/self-test
 - [x] LangGraph documentation
-- [ ] 5–10 minute demo video
-- [ ] GitHub repository link
+- [X] 5–10 minute demo video
+- [X] GitHub repository link
+
+# 15.Retrieval Retry Behavior
+-In our current testing, the provided test questions were answered successfully on the first retrieval attempt in most/all cases, because the initial Pinecone results contained sufficient evidence.
+-If the first retrieval does not provide sufficient evidence, the LangGraph automatically follows the retry branch: it reformulates the query and performs retrieval again.
+-The retry is bounded. If sufficient evidence still cannot be found after the allowed attempts, the system returns a grounded refusal instead of generating an unsupported answer.
